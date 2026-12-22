@@ -1,0 +1,7 @@
+test:
+  adapter: postgresql
+  host: <%= ENV.fetch("DATABASE_HOST", "localhost") %>
+  username: postgres
+  password: postgres
+  database: bugfix_example_test
+  pool: 5

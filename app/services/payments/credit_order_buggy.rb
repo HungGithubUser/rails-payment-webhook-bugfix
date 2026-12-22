@@ -1,0 +1,33 @@
+module Payments
+  # BEFORE the fix. Kept so the tests can show the bug.
+  #
+  # "Have we seen this event?" and "record it" are two separate steps.
+  # Two deliveries of the same event can both get "no" before either has
+  # recorded it, and then both credit the order.
+  class CreditOrderBuggy
+    def initialize(event_id:, order:, amount_cents:)
+      @event_id = event_id
+      @order = order
+      @amount_cents = amount_cents
+    end
+
+    def call
+      return :duplicate if PaymentEvent.exists?(event_id: @event_id) # check ...
+
+      ActiveRecord::Base.transaction do
+        PaymentEvent.create!(event_id: @event_id, order: @order, amount_cents: @amount_cents) # ... then act
+        credit_order
+      end
+      :credited
+    end
+
+    private
+
+    # One atomic UPDATE, so two payments for the same order cannot overwrite
+    # each other's total.
+    def credit_order
+      Order.where(id: @order.id)
+           .update_all(["amount_paid_cents = amount_paid_cents + ?", @amount_cents])
+    end
+  end
+end

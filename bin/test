@@ -1,0 +1,19 @@
+#!/bin/sh
+# Builds a fresh test database and runs the suite.
+#
+#   PAYMENT_HANDLER=fixed (default)  all migrations, Payments::CreditOrder
+#   PAYMENT_HANDLER=buggy            the schema before the fix (no unique index),
+#                                    Payments::CreditOrderBuggy
+set -e
+
+HANDLER="${PAYMENT_HANDLER:-fixed}"
+echo "== payment handler: $HANDLER =="
+
+ruby bin/rails db:drop db:create > /dev/null
+if [ "$HANDLER" = "buggy" ]; then
+  ruby bin/rails db:migrate VERSION=20260101000001 > /dev/null
+else
+  ruby bin/rails db:migrate > /dev/null
+fi
+
+exec ruby bin/rails test

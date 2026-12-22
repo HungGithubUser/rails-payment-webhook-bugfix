@@ -1,0 +1,94 @@
+# Rails bug fix example: a payment webhook credits an order twice
+
+A constructed example, not client code. It shows how I handle a bug report:
+reproduce it with a failing test, fix it, keep the test.
+
+Rails 8.1, Ruby 4.0, PostgreSQL 18. Needs only Docker.
+
+## Symptom
+
+A customer pays 50.00 once and the order shows 100.00 paid. It happens rarely,
+never on a developer machine.
+
+## Cause
+
+Payment providers send an event at least once, sometimes twice at the same
+moment. [The original handler](app/services/payments/credit_order_buggy.rb)
+asks "have we seen this event?" and then records it. Two requests can both get
+"no" and both credit the order. `validates :event_id, uniqueness: true` does
+not help: it is the same SELECT-then-INSERT.
+
+[The test that fails](test/services/credit_order_test.rb) releases two
+threads, each with its own database connection, just before their INSERT.
+
+## Fix
+
+- [A unique index](db/migrate/20260101000002_make_payment_event_id_unique.rb)
+  on `payment_events.event_id`: the database decides, not the application.
+- [The new handler](app/services/payments/credit_order.rb) inserts the event
+  with `ON CONFLICT DO NOTHING` and credits the order in the same transaction,
+  so a failure halfway saves nothing.
+- A duplicate still gets `200`, so the provider stops retrying. One with a
+  different amount or order also logs a warning.
+- An amount that is not a positive whole number gets `422`.
+
+## On a live app
+
+The old code can add duplicates until the index exists, so the order matters:
+
+1. Find duplicates:
+   ```sql
+   SELECT event_id, count(*) AS copies
+   FROM payment_events
+   GROUP BY event_id
+   HAVING count(*) > 1
+   ORDER BY event_id;
+   ```
+2. Run [remove_duplicates.sql](db/live/remove_duplicates.sql). It keeps
+   each event's first row, deletes the copies and takes their amounts off the
+   orders. Run it in a transaction and check the totals before you commit.
+3. Run the migration with the old code still live; it does not block writes.
+   If a new duplicate arrived meanwhile it fails and nothing is protected yet: repeat step 2, then rerun.
+   With the index the old code cannot credit twice: the losing request fails,
+   saves nothing, and its retry gets `200`.
+4. Deploy the new handler last. Its `ON CONFLICT` needs the index.
+
+[A test](test/db/live_migration_test.rb) runs steps 1 to 3, including the
+failed build.
+
+## Run it
+
+```
+docker compose run --rm --build test
+```
+
+```
+== payment handler: fixed ==
+..............
+14 runs, 119 assertions, 0 failures, 0 errors, 0 skips
+```
+
+Against the original code and schema:
+
+```
+docker compose run --rm --build -e PAYMENT_HANDLER=buggy test
+```
+
+```
+== payment handler: buggy ==
+Failure:
+CreditOrderTest#test_the_same_event_delivered_twice_at_the_same_moment_credits_once [test/services/credit_order_test.rb:37]:
+order was credited twice.
+Expected: 5000
+  Actual: 10000
+
+14 runs, 117 assertions, 1 failures, 0 errors, 0 skips
+```
+
+Seed and timing lines left out. Five runs of each gave the same result.
+
+Clean up: `docker compose down --rmi local`.
+
+## Left out
+
+Signature checking and everything else a real app has.
