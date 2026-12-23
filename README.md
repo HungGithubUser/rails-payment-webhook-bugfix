@@ -32,7 +32,9 @@ threads, each with its own database connection, just before their INSERT.
   so a failure halfway saves nothing.
 - A duplicate still gets `200`, so the provider stops retrying. One with a
   different amount or order also logs a warning.
-- An amount that is not a positive whole number gets `422`.
+- An amount that is not a positive whole number gets `422`. Many providers send
+  a refused event again for a while ([Stripe: up to three days](https://docs.stripe.com/webhooks#automatic-retries)),
+  so a real app should also raise an alert.
 
 ## On a live app
 
