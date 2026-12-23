@@ -3,6 +3,8 @@
 A constructed example, not client code. It shows how I handle a bug report:
 reproduce it with a failing test, fix it, keep the test.
 
+AI tools helped write the code, the tests and this text; the tests are what to trust, and you can run them yourself.
+
 Rails 8.1, Ruby 4.0, PostgreSQL 18. Needs only Docker. Run it: `docker compose run --rm --build test` (details under "Run it").
 
 ## Symptom
