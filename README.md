@@ -3,7 +3,7 @@
 A constructed example, not client code. It shows how I handle a bug report:
 reproduce it with a failing test, fix it, keep the test.
 
-Rails 8.1, Ruby 4.0, PostgreSQL 18. Needs only Docker.
+Rails 8.1, Ruby 4.0, PostgreSQL 18. Needs only Docker. Run it: `docker compose run --rm --build test` (details under "Run it").
 
 ## Symptom
 
@@ -36,7 +36,7 @@ threads, each with its own database connection, just before their INSERT.
 
 The old code can add duplicates until the index exists, so the order matters:
 
-1. Find duplicates:
+1. Find duplicates ([find_duplicates.sql](db/live/find_duplicates.sql)):
    ```sql
    SELECT event_id, count(*) AS copies
    FROM payment_events
@@ -92,3 +92,7 @@ Clean up: `docker compose down --rmi local`.
 ## Left out
 
 Signature checking and everything else a real app has.
+
+## Author
+
+Duong Quang Hung. I fix one bug at a time this way: [how it works](https://hunggithubuser.github.io/reliable-backend/en.html).
