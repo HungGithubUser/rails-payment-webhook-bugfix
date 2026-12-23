@@ -45,9 +45,12 @@ class LiveMigrationTest < ActiveSupport::TestCase
 
     Order.update_all(updated_at: 1.day.ago)
     # psql may run in any time zone; Rails stores UTC.
-    ActiveRecord::Base.connection.execute("SET TIME ZONE 'Asia/Tokyo'")
-    run_sql("remove_duplicates.sql")
-    ActiveRecord::Base.connection.execute("SET TIME ZONE 'UTC'")
+    begin
+      ActiveRecord::Base.connection.execute("SET TIME ZONE 'Asia/Tokyo'")
+      run_sql("remove_duplicates.sql")
+    ensure
+      ActiveRecord::Base.connection.execute("SET TIME ZONE 'UTC'")
+    end
 
     assert_empty run_sql("find_duplicates.sql").rows
     assert_equal 5_000, paid_three_times.reload.amount_paid_cents

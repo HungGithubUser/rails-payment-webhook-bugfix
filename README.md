@@ -33,8 +33,8 @@ threads, each with its own database connection, just before their INSERT.
 - A duplicate still gets `200`, so the provider stops retrying. One with a
   different amount or order also logs a warning.
 - An amount that is not a positive whole number gets `422`. Many providers send
-  a refused event again for a while ([Stripe: up to three days](https://docs.stripe.com/webhooks#automatic-retries)),
-  so a real app should also raise an alert.
+  a refused event again for a while ([Stripe: up to three days](https://docs.stripe.com/webhooks#automatic-retries))
+  and then stop. A real app should raise an alert, so that somebody looks at it before then.
 
 ## On a live app
 
@@ -52,7 +52,9 @@ The old code can add duplicates until the index exists, so the order matters:
    each event's first row, deletes the copies and takes their amounts off the
    orders. Run it in a transaction and check the totals before you commit.
 3. Run the migration with the old code still live; it does not block writes.
-   If a new duplicate arrived meanwhile it fails, and you cannot rely on the index yet: repeat step 2, then rerun.
+   If a new duplicate arrived in the meantime, the migration fails and leaves an
+   unfinished index that you cannot rely on. Repeat step 2 and run the migration
+   again; it removes the unfinished index first.
    With the index the old code cannot credit twice: the losing request fails,
    saves nothing, and its retry gets `200`.
 4. Deploy the new handler last. Its `ON CONFLICT` needs the index.
