@@ -24,10 +24,10 @@ module Payments
     private
 
     # One atomic UPDATE, so two payments for the same order cannot overwrite
-    # each other's total.
+    # each other's total. update_all does not touch updated_at by itself.
     def credit_order
       Order.where(id: @order.id)
-           .update_all(["amount_paid_cents = amount_paid_cents + ?", @amount_cents])
+           .update_all(["amount_paid_cents = amount_paid_cents + ?, updated_at = ?", @amount_cents, Time.current])
     end
   end
 end

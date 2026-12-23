@@ -43,11 +43,16 @@ class LiveMigrationTest < ActiveSupport::TestCase
 
     assert_equal [["evt_a", 3], ["evt_b", 2]], run_sql("find_duplicates.sql").rows
 
+    Order.update_all(updated_at: 1.day.ago)
+    # psql may run in any time zone; Rails stores UTC.
+    ActiveRecord::Base.connection.execute("SET TIME ZONE 'Asia/Tokyo'")
     run_sql("remove_duplicates.sql")
+    ActiveRecord::Base.connection.execute("SET TIME ZONE 'UTC'")
 
     assert_empty run_sql("find_duplicates.sql").rows
     assert_equal 5_000, paid_three_times.reload.amount_paid_cents
     assert_equal 3_000, paid_twice.reload.amount_paid_cents
+    assert_in_delta Time.current, paid_twice.updated_at, 60, "the correction must show in updated_at"
     assert_equal %w[evt_a evt_b evt_c], PaymentEvent.order(:event_id).pluck(:event_id)
 
     migrate(:up)

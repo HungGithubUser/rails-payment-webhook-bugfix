@@ -23,6 +23,19 @@ class CreditOrderTest < ActiveSupport::TestCase
     assert_equal 1, PaymentEvent.count
   end
 
+  # update_all leaves updated_at alone unless told otherwise, and caches and
+  # syncs that look at it would then miss the payment.
+  test "a credit changes the order's updated_at, a duplicate does not" do
+    @order.update_columns(updated_at: 1.day.ago)
+
+    deliver("evt_1")
+    credited_at = @order.reload.updated_at
+    assert_in_delta Time.current, credited_at, 60
+
+    deliver("evt_1")
+    assert_equal credited_at, @order.reload.updated_at
+  end
+
   test "the same event delivered again later is a duplicate" do
     assert_equal :credited, deliver("evt_1")
     assert_equal :duplicate, deliver("evt_1")

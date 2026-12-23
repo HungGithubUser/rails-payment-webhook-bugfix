@@ -64,8 +64,8 @@ docker compose run --rm --build test
 
 ```
 == payment handler: fixed ==
-..............
-14 runs, 119 assertions, 0 failures, 0 errors, 0 skips
+...............
+15 runs, 122 assertions, 0 failures, 0 errors, 0 skips
 ```
 
 Against the original code and schema:
@@ -77,12 +77,12 @@ docker compose run --rm --build -e PAYMENT_HANDLER=buggy test
 ```
 == payment handler: buggy ==
 Failure:
-CreditOrderTest#test_the_same_event_delivered_twice_at_the_same_moment_credits_once [test/services/credit_order_test.rb:37]:
+CreditOrderTest#test_the_same_event_delivered_twice_at_the_same_moment_credits_once [test/services/credit_order_test.rb:50]:
 order was credited twice.
 Expected: 5000
   Actual: 10000
 
-14 runs, 117 assertions, 1 failures, 0 errors, 0 skips
+15 runs, 120 assertions, 1 failures, 0 errors, 0 skips
 ```
 
 Seed and timing lines left out. Five runs of each gave the same result.

@@ -18,6 +18,7 @@ per_order AS (
   GROUP BY order_id
 )
 UPDATE orders
-SET amount_paid_cents = amount_paid_cents - per_order.credited_too_much
+SET amount_paid_cents = amount_paid_cents - per_order.credited_too_much,
+    updated_at = now() AT TIME ZONE 'UTC' -- Rails stores UTC
 FROM per_order
 WHERE orders.id = per_order.order_id;
