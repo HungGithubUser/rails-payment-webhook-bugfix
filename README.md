@@ -50,7 +50,7 @@ The old code can add duplicates until the index exists, so the order matters:
    each event's first row, deletes the copies and takes their amounts off the
    orders. Run it in a transaction and check the totals before you commit.
 3. Run the migration with the old code still live; it does not block writes.
-   If a new duplicate arrived meanwhile it fails and nothing is protected yet: repeat step 2, then rerun.
+   If a new duplicate arrived meanwhile it fails, and you cannot rely on the index yet: repeat step 2, then rerun.
    With the index the old code cannot credit twice: the losing request fails,
    saves nothing, and its retry gets `200`.
 4. Deploy the new handler last. Its `ON CONFLICT` needs the index.
