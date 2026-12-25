@@ -102,6 +102,56 @@ class LiveMigrationTest < ActiveSupport::TestCase
     assert_equal [5_000, 5_000], Order.pluck(:amount_paid_cents)
   end
 
+  test "payments with an empty event id are not listed as copies" do
+    order = Order.create!(total_cents: 10_000, amount_paid_cents: 20_000)
+    PaymentEvent.insert_all!(["", "", "  ", "  "].map { |id| { event_id: id, order_id: order.id, amount_cents: 5_000 } })
+
+    run_sql("list_extra_credits.sql")
+    run_sql("take_off_extra_credits.sql")
+
+    assert_equal 4, PaymentEvent.count, "a real payment was deleted"
+    assert_equal 20_000, order.reload.amount_paid_cents
+  end
+
+  # This table has no such columns. Yours may have them.
+  { "provider" => %w[one two], "currency" => %w[EUR USD], "capture_number" => ["1", nil] }.each do |column, values|
+    test "a payment with another #{column} is not listed as a copy, and a real copy still is" do
+      order = Order.create!(total_cents: 10_000, amount_paid_cents: 15_000)
+      connection = ActiveRecord::Base.connection
+      connection.execute("ALTER TABLE payment_events ADD COLUMN #{column} text")
+      [values[0], values[1], values[1]].each do |value|
+        connection.execute(<<~SQL)
+          INSERT INTO payment_events (event_id, order_id, amount_cents, #{column}, created_at, updated_at)
+          VALUES ('evt_a', #{order.id}, 5000, #{connection.quote(value)}, clock_timestamp(), clock_timestamp())
+        SQL
+      end
+
+      run_sql("list_extra_credits.sql")
+      run_sql("take_off_extra_credits.sql")
+
+      assert_equal values, connection.select_values("SELECT #{column} FROM payment_events ORDER BY id"), "payments left"
+      assert_equal 10_000, order.reload.amount_paid_cents
+    ensure
+      connection.execute("ALTER TABLE payment_events DROP COLUMN IF EXISTS #{column}")
+    end
+  end
+
+  # The limit of the repair: nothing in this table tells these two apart.
+  test "two real payments with one event id look like a copy, the check is silent, and taking the row off the list saves it" do
+    order = Order.create!(total_cents: 10_000, amount_paid_cents: 10_000)
+    PaymentEvent.insert_all!([{ event_id: "order_7", order_id: order.id, amount_cents: 5_000 }] * 2)
+
+    run_sql("list_extra_credits.sql")
+    assert_equal [[order.id, 10_000, 10_000, 5_000, 5_000]], run_sql("check_extra_credits.sql").rows
+
+    real_payment = PaymentEvent.maximum(:id)
+    ActiveRecord::Base.connection.execute("DELETE FROM extra_credits WHERE payment_event_id = #{real_payment}")
+    assert_empty run_sql("take_off_extra_credits.sql").rows
+
+    assert_equal 2, PaymentEvent.count
+    assert_equal 10_000, order.reload.amount_paid_cents
+  end
+
   test "the migration can be rolled back, and running either direction twice is harmless" do
     2.times { migrate(:up) }
     assert_equal :valid, index_state(UNIQUE)

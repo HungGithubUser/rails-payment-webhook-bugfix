@@ -1,6 +1,8 @@
 -- One line per order that would change. "after" and "events_once" must be the
 -- same. If not, something else changed the total: a refund, a correction by
 -- hand, or a copy that was never credited.
+-- Equal numbers do not prove that the listed rows are copies: a real payment
+-- in the list gives equal numbers too. Compare with the provider's dashboard.
 SELECT orders.id, orders.total_cents,
        orders.amount_paid_cents AS now,
        orders.amount_paid_cents - extra.cents AS after,

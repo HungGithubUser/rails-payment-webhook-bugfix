@@ -38,6 +38,11 @@ threads, each with its own database connection, just before their INSERT.
 
 ## On a live app
 
+**Do not use this repair, the index or the new handler if `event_id` can be the
+same for two real payments.** It must hold the ID of one message. If it holds a
+payment or order number, two part payments of the same amount look like copies:
+the repair deletes one, and its check does not warn you.
+
 The old code can add duplicates until the index exists, so the order matters:
 
 1. Find duplicates ([find_duplicates.sql](db/live/find_duplicates.sql)):
@@ -55,12 +60,18 @@ The old code can add duplicates until the index exists, so the order matters:
      order now, after the correction, and what its events add up to. If the last
      two differ, find out why before you change anything: a refund, a
      correction by hand, or a copy that was never credited. If the order's
-     total must stay as it is, set `take_off = false` on its rows.
+     total must stay as it is, set `take_off = false` on its rows. Their copies
+     are still deleted.
+   - Also compare the list with your provider's dashboard. A row that is a real
+     payment must leave the list, or the next part deletes it:
+     `DELETE FROM extra_credits WHERE payment_event_id = 456;`
    - [take_off_extra_credits.sql](db/live/take_off_extra_credits.sql) deletes
      the listed copies and takes their amounts off the orders. Run it in a
      transaction and commit soon: payments for these orders wait until you do.
 
-   Copies with another order or another amount are not listed. Look at those by hand.
+   A row is listed only if every column except `id`, `created_at` and
+   `updated_at` equals an earlier row, and never if its `event_id` is empty.
+   Look at the other duplicates by hand; the index cannot be built while they are there.
 3. Run the migration with the old code still live; it does not block writes.
    If a new duplicate arrived in the meantime, the migration fails and leaves an
    unfinished index that you cannot rely on. Repeat step 2 (rename the first
@@ -82,8 +93,8 @@ docker compose run --rm --build test
 
 ```
 == payment handler: fixed ==
-...................
-19 runs, 145 assertions, 0 failures, 0 errors, 0 skips
+........................
+24 runs, 158 assertions, 0 failures, 0 errors, 0 skips
 ```
 
 Against the original code and schema:
@@ -100,7 +111,7 @@ order was credited twice.
 Expected: 5000
   Actual: 10000
 
-19 runs, 143 assertions, 1 failures, 0 errors, 0 skips
+24 runs, 156 assertions, 1 failures, 0 errors, 0 skips
 ```
 
 Seed and timing lines left out. Three runs of each gave the same result.
