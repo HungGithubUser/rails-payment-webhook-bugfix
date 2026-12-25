@@ -1,0 +1,16 @@
+diff --git a/test/db/webhook_creates_order_test.rb b/test/db/webhook_creates_order_test.rb
+index cf6a496..120da15 100644
+--- a/test/db/webhook_creates_order_test.rb
++++ b/test/db/webhook_creates_order_test.rb
+@@ -25,10 +25,10 @@ class WebhookCreatesOrderTest < ActiveSupport::TestCase
+ 
+     def call
+       ActiveRecord::Base.transaction do
++        order = Order.create!(total_cents: @amount_cents, amount_paid_cents: @amount_cents)
+         inserted = PaymentEvent.insert({ event_id: @event_id, amount_cents: @amount_cents }, unique_by: :event_id)
+         next :duplicate if inserted.rows.empty?
+ 
+-        order = Order.create!(total_cents: @amount_cents, amount_paid_cents: @amount_cents)
+         PaymentEvent.where(event_id: @event_id).update_all(order_id: order.id)
+         :created
+       end

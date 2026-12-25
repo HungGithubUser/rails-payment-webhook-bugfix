@@ -1,0 +1,48 @@
+# Lab branch only: takes each fix out and checks that its tests then fail.
+name: Lab
+on:
+  push:
+    branches: ["lab/**"]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose build test
+      - name: Fixed, three times
+        run: for i in 1 2 3; do docker compose run --rm test; done
+      - name: Original, three times
+        run: |
+          for i in 1 2 3; do docker compose run --rm -e PAYMENT_HANDLER=buggy test > out.txt || true; cat out.txt; grep -q ", 1 failures, 0 errors" out.txt; done
+  without:
+    name: without ${{ matrix.fix }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fix: the zero-rows check
+            edit: "sed -i '/raise ActiveRecord::RecordNotFound/d' app/services/payments/credit_order.rb app/services/payments/credit_order_buggy.rb"
+            result: ", 2 failures, 0 errors"
+          - fix: leaving out unique_by
+            edit: "sed -i 's/insert(row).rows/insert(row, unique_by: :event_id).rows/' test/db/two_events_one_payment_test.rb"
+            result: "RecordNotUnique"
+          - fix: inserting the event first
+            edit: git apply lab/order_first.patch
+            result: "each copy made its own order"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Take the fix out
+        run: |
+          ${{ matrix.edit }}
+          git diff
+          ! git diff --quiet
+      - name: Its tests must fail
+        run: |
+          docker compose run --rm --build test > out.txt && exit 1
+          cat out.txt
+          grep -qF "${{ matrix.result }}" out.txt
