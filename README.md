@@ -32,7 +32,7 @@ threads, each with its own database connection, just before their INSERT.
   so a failure halfway saves nothing.
 - A duplicate still gets `200`, so the provider stops retrying. One with a
   different amount or order also logs a warning.
-- An amount that is not a positive whole number gets `422`. Many providers send
+- An amount or an order id that is not a positive whole number gets `422`. Many providers send
   a refused event again for a while ([Stripe: up to three days](https://docs.stripe.com/webhooks#automatic-retries))
   and then stop. A real app should raise an alert, so that somebody looks at it before then.
 
@@ -93,8 +93,8 @@ docker compose run --rm --build test
 
 ```
 == payment handler: fixed ==
-........................
-24 runs, 158 assertions, 0 failures, 0 errors, 0 skips
+..........................
+26 runs, 190 assertions, 0 failures, 0 errors, 0 skips
 ```
 
 Against the original code and schema:
@@ -111,7 +111,7 @@ order was credited twice.
 Expected: 5000
   Actual: 10000
 
-24 runs, 156 assertions, 1 failures, 0 errors, 0 skips
+26 runs, 188 assertions, 1 failures, 0 errors, 0 skips
 ```
 
 Seed and timing lines left out. Three runs of each gave the same result.

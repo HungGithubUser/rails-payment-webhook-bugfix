@@ -9,6 +9,7 @@ class PaymentWebhooksController < ApplicationController
   def create
     event_id = params[:id]
     amount_cents = params[:amount_cents]
+    order_id = params[:order_id]
 
     # Checked by type, not converted: Integer("0x10") is 16 and 50.9 would
     # be cut to 50. A wrong amount must never become a different amount.
@@ -17,7 +18,13 @@ class PaymentWebhooksController < ApplicationController
       return reject("amount_cents must be a whole number from 1 to #{MAX_CENTS}")
     end
 
-    order = Order.find(params.require(:order_id))
+    # Text is fine here ("12"), but Order.find("12abc") and Order.find(12.9)
+    # would both find order 12.
+    unless order_id.to_s.match?(/\A[1-9]\d*\z/)
+      return reject("order_id must be a positive whole number")
+    end
+
+    order = Order.find(order_id)
     handler = Payments.handler.new(event_id: event_id, order: order, amount_cents: amount_cents)
 
     begin

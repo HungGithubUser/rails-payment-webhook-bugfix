@@ -49,6 +49,23 @@ class PaymentWebhookTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an order id that is not a positive whole number gets 422 and credits no order" do
+    ["#{@order.id}abc", " #{@order.id}", @order.id + 0.5, -@order.id, 0, "", true, nil, [@order.id], { "a" => 1 }].each do |order_id|
+      deliver id: "evt_1", order_id: order_id, amount_cents: 5_000
+
+      assert_response 422, "order_id #{order_id.inspect} was accepted"
+      assert_equal 0, PaymentEvent.count, "order_id #{order_id.inspect} was saved"
+      assert_equal 0, @order.reload.amount_paid_cents
+    end
+  end
+
+  test "an order id sent as text is accepted" do
+    deliver id: "evt_1", order_id: @order.id.to_s, amount_cents: 5_000
+
+    assert_response :ok
+    assert_equal 5_000, @order.reload.amount_paid_cents
+  end
+
   test "a payment that would push the order total out of range gets 422 and saves nothing" do
     @order.update!(amount_paid_cents: MAX_CENTS - 10)
 
