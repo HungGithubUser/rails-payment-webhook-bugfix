@@ -77,6 +77,20 @@ class CreditOrderTest < ActiveSupport::TestCase
     assert_equal 1, PaymentEvent.count
   end
 
+  # Order.where applies a default_scope as well. Here a scope hides the order,
+  # as a soft-delete gem would, after the request has already loaded it.
+  test "an order that can no longer be found saves nothing, so the retry still credits it" do
+    Order.where.not(id: @order.id).scoping do
+      assert_raises(ActiveRecord::RecordNotFound) { deliver("evt_1") }
+    end
+
+    assert_equal 0, PaymentEvent.count, "the event was recorded although no order was credited"
+
+    assert_equal :credited, deliver("evt_1")
+    assert_equal 5_000, @order.reload.amount_paid_cents
+    assert_equal 1, PaymentEvent.count
+  end
+
   private
 
   def handler = Payments.handler

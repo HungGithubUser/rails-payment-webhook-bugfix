@@ -76,6 +76,19 @@ class PaymentWebhookTest < ActionDispatch::IntegrationTest
     assert_equal MAX_CENTS - 10, @order.reload.amount_paid_cents
   end
 
+  test "an order that disappears during the request gets 404, and the provider's retry credits it" do
+    event = { id: "evt_1", order_id: @order.id, amount_cents: 5_000 }
+
+    with_order_hidden_from_handler { deliver event }
+    assert_response :not_found
+    assert_equal 0, PaymentEvent.count
+
+    deliver event
+    assert_response :ok
+    assert_equal "credited", response.parsed_body["status"]
+    assert_equal 5_000, @order.reload.amount_paid_cents
+  end
+
   test "a known event id with a different amount or order gets 200, credits nothing and logs a warning" do
     other_order = Order.create!(total_cents: 5_000)
     deliver id: "evt_1", order_id: @order.id, amount_cents: 5_000
@@ -110,6 +123,17 @@ class PaymentWebhookTest < ActionDispatch::IntegrationTest
 
   def deliver(event)
     post "/webhooks/payments", params: event, as: :json
+  end
+
+  # The controller finds the order, and the handler that it calls does not.
+  def with_order_hidden_from_handler
+    original = Payments.method(:handler)
+    others = Order.where.not(id: @order.id)
+    hiding = Class.new(Payments.handler) { define_method(:call) { others.scoping { super() } } }
+    Payments.define_singleton_method(:handler) { hiding }
+    yield
+  ensure
+    Payments.define_singleton_method(:handler, original)
   end
 
   # What the app logs at warning level or above while the block runs.

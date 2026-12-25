@@ -29,7 +29,9 @@ threads, each with its own database connection, just before their INSERT.
   on `payment_events.event_id`: the database decides, not the application.
 - [The new handler](app/services/payments/credit_order.rb) inserts the event
   with `ON CONFLICT DO NOTHING` and credits the order in the same transaction,
-  so a failure halfway saves nothing.
+  so a failure halfway saves nothing. If no order row changes, for example
+  because a soft-delete scope hides the order, it raises: the event is undone,
+  the provider gets `404` and its retry can still credit the order.
 - A duplicate still gets `200`, so the provider stops retrying. One with a
   different amount or order also logs a warning.
 - An amount or an order id that is not a positive whole number gets `422`. Many providers send
@@ -85,6 +87,18 @@ The old code can add duplicates until the index exists, so the order matters:
 failed build. [Two more](test/db/deploy_order_test.rb) show the old handler with
 the index, and the new handler without it.
 
+## Two related cases
+
+The app does not have these. The tests change the schema and put it back.
+
+- [Two events with different ids for one payment](test/db/two_events_one_payment_test.rb):
+  a second unique index, on the payment id, stops the second credit. Leave
+  `unique_by` out of the insert then, or the second event fails every time it is
+  sent. Without `unique_by`, a missing index gives no error.
+- [The webhook creates the order](test/db/webhook_creates_order_test.rb):
+  insert the event first and create the order after it, in the same transaction,
+  or each copy makes its own order.
+
 ## Run it
 
 ```
@@ -93,8 +107,8 @@ docker compose run --rm --build test
 
 ```
 == payment handler: fixed ==
-..........................
-26 runs, 190 assertions, 0 failures, 0 errors, 0 skips
+...................................
+35 runs, 225 assertions, 0 failures, 0 errors, 0 skips
 ```
 
 Against the original code and schema:
@@ -111,7 +125,7 @@ order was credited twice.
 Expected: 5000
   Actual: 10000
 
-26 runs, 188 assertions, 1 failures, 0 errors, 0 skips
+35 runs, 223 assertions, 1 failures, 0 errors, 0 skips
 ```
 
 Seed and timing lines left out. Three runs of each gave the same result.

@@ -25,9 +25,12 @@ module Payments
 
     # One atomic UPDATE, so two payments for the same order cannot overwrite
     # each other's total. update_all does not touch updated_at by itself.
+    # Same code as in CreditOrder: the two differ only in how they spot a duplicate.
     def credit_order
-      Order.where(id: @order.id)
-           .update_all(["amount_paid_cents = amount_paid_cents + ?, updated_at = ?", @amount_cents, Time.current])
+      rows = Order.where(id: @order.id)
+                  .update_all(["amount_paid_cents = amount_paid_cents + ?, updated_at = ?", @amount_cents, Time.current])
+      # Nothing credited: undo the event row too, or the payment is lost.
+      raise ActiveRecord::RecordNotFound, "order #{@order.id} not found" if rows.zero?
     end
   end
 end
