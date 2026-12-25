@@ -57,10 +57,12 @@ The old code can add duplicates until the index exists, so the order matters:
    again; it removes the unfinished index first.
    With the index the old code cannot credit twice: the losing request fails,
    saves nothing, and its retry gets `200`.
-4. Deploy the new handler last. Its `ON CONFLICT` needs the index.
+4. Deploy the new handler last. Its `ON CONFLICT` needs the index: without it,
+   every payment fails.
 
 [A test](test/db/live_migration_test.rb) runs steps 1 to 3, including the
-failed build.
+failed build. [Two more](test/db/deploy_order_test.rb) show the old handler with
+the index, and the new handler without it.
 
 ## Run it
 
@@ -70,8 +72,8 @@ docker compose run --rm --build test
 
 ```
 == payment handler: fixed ==
-...............
-15 runs, 122 assertions, 0 failures, 0 errors, 0 skips
+.................
+17 runs, 133 assertions, 0 failures, 0 errors, 0 skips
 ```
 
 Against the original code and schema:
@@ -83,12 +85,12 @@ docker compose run --rm --build -e PAYMENT_HANDLER=buggy test
 ```
 == payment handler: buggy ==
 Failure:
-CreditOrderTest#test_the_same_event_delivered_twice_at_the_same_moment_credits_once [test/services/credit_order_test.rb:50]:
+CreditOrderTest#test_the_same_event_delivered_twice_at_the_same_moment_credits_once [test/services/credit_order_test.rb:53]:
 order was credited twice.
 Expected: 5000
   Actual: 10000
 
-15 runs, 120 assertions, 1 failures, 0 errors, 0 skips
+17 runs, 131 assertions, 1 failures, 0 errors, 0 skips
 ```
 
 Seed and timing lines left out. Five runs of each gave the same result.
