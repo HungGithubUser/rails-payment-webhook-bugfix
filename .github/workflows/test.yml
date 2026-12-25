@@ -1,0 +1,24 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: The fixed handler passes
+        run: docker compose run --rm --build test
+      - name: The original handler fails, and only on the double credit
+        run: |
+          docker compose run --rm -e PAYMENT_HANDLER=buggy test > buggy.txt || true
+          cat buggy.txt
+          grep -q "order was credited twice" buggy.txt
+          grep -q ", 1 failures, 0 errors" buggy.txt
