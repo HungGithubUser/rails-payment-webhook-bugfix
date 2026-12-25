@@ -1,0 +1,1 @@
+{ "as-printed": { "after": ["docker ps -a; docker volume ls; docker images; git status --short"] } }
