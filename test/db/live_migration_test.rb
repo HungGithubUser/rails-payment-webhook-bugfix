@@ -19,6 +19,7 @@ class LiveMigrationTest < ActiveSupport::TestCase
   end
 
   teardown do
+    ActiveRecord::Base.connection.drop_table(:extra_credits, if_exists: true)
     PaymentEvent.delete_all
     Order.delete_all
     migrate(@started_with_fix ? :up : :down) # leave the schema as it was found
@@ -47,7 +48,8 @@ class LiveMigrationTest < ActiveSupport::TestCase
     # psql may run in any time zone; Rails stores UTC.
     begin
       ActiveRecord::Base.connection.execute("SET TIME ZONE 'Asia/Tokyo'")
-      run_sql("remove_duplicates.sql")
+      run_sql("list_extra_credits.sql")
+      run_sql("take_off_extra_credits.sql")
     ensure
       ActiveRecord::Base.connection.execute("SET TIME ZONE 'UTC'")
     end
@@ -65,6 +67,39 @@ class LiveMigrationTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordNotUnique) do
       PaymentEvent.insert_all!([{ event_id: "evt_a", order_id: paid_twice.id, amount_cents: 1 }])
     end
+  end
+
+  test "the check shows a corrected order, and take_off = false leaves its total alone" do
+    wrong = Order.create!(total_cents: 5_000, amount_paid_cents: 10_000)
+    corrected_by_hand = Order.create!(total_cents: 5_000, amount_paid_cents: 5_000)
+    [wrong, corrected_by_hand].each do |order|
+      PaymentEvent.insert_all!([{ event_id: "evt_#{order.id}", order_id: order.id, amount_cents: 5_000 }] * 2)
+    end
+
+    run_sql("list_extra_credits.sql")
+    assert_equal [10_000, 5_000], Order.order(:id).pluck(:amount_paid_cents), "the list must not change an order"
+    assert_equal [
+      [wrong.id, 5_000, 10_000, 5_000, 5_000],
+      [corrected_by_hand.id, 5_000, 5_000, 0, 5_000]
+    ], run_sql("check_extra_credits.sql").rows
+
+    ActiveRecord::Base.connection.execute("UPDATE extra_credits SET take_off = false WHERE order_id = #{corrected_by_hand.id}")
+    assert_equal [[wrong.id, 5_000, 5_000]], run_sql("take_off_extra_credits.sql").rows
+    assert_empty run_sql("take_off_extra_credits.sql").rows, "a second run must change nothing"
+
+    assert_equal [5_000, 5_000], Order.order(:id).pluck(:amount_paid_cents)
+    assert_empty run_sql("find_duplicates.sql").rows
+  end
+
+  test "one event that paid two orders is not listed as a copy" do
+    orders = Array.new(2) { Order.create!(total_cents: 5_000, amount_paid_cents: 5_000) }
+    PaymentEvent.insert_all!(orders.map { |order| { event_id: "evt_a", order_id: order.id, amount_cents: 5_000 } })
+
+    run_sql("list_extra_credits.sql")
+    assert_empty run_sql("take_off_extra_credits.sql").rows
+
+    assert_equal 2, PaymentEvent.count
+    assert_equal [5_000, 5_000], Order.pluck(:amount_paid_cents)
   end
 
   test "the migration can be rolled back, and running either direction twice is harmless" do

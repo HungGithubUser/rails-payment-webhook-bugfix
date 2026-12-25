@@ -48,13 +48,23 @@ The old code can add duplicates until the index exists, so the order matters:
    HAVING count(*) > 1
    ORDER BY event_id;
    ```
-2. Run [remove_duplicates.sql](db/live/remove_duplicates.sql). It keeps
-   each event's first row, deletes the copies and takes their amounts off the
-   orders. Run it in a transaction and check the totals before you commit.
+2. Make a backup, then correct the totals in three parts:
+   - [list_extra_credits.sql](db/live/list_extra_credits.sql) writes the copies
+     to a new table. It changes no order.
+   - [check_extra_credits.sql](db/live/check_extra_credits.sql) shows each
+     order now, after the correction, and what its events add up to. If the last
+     two differ, find out why before you change anything: a refund, a
+     correction by hand, or a copy that was never credited. If the order's
+     total must stay as it is, set `take_off = false` on its rows.
+   - [take_off_extra_credits.sql](db/live/take_off_extra_credits.sql) deletes
+     the listed copies and takes their amounts off the orders. Run it in a
+     transaction and commit soon: payments for these orders wait until you do.
+
+   Copies with another order or another amount are not listed. Look at those by hand.
 3. Run the migration with the old code still live; it does not block writes.
    If a new duplicate arrived in the meantime, the migration fails and leaves an
-   unfinished index that you cannot rely on. Repeat step 2 and run the migration
-   again; it removes the unfinished index first.
+   unfinished index that you cannot rely on. Repeat step 2 (rename the first
+   list, it is your record) and run the migration again; it removes the unfinished index first.
    With the index the old code cannot credit twice: the losing request fails,
    saves nothing, and its retry gets `200`.
 4. Deploy the new handler last. Its `ON CONFLICT` needs the index: without it,
@@ -72,8 +82,8 @@ docker compose run --rm --build test
 
 ```
 == payment handler: fixed ==
-.................
-17 runs, 133 assertions, 0 failures, 0 errors, 0 skips
+...................
+19 runs, 145 assertions, 0 failures, 0 errors, 0 skips
 ```
 
 Against the original code and schema:
@@ -90,10 +100,10 @@ order was credited twice.
 Expected: 5000
   Actual: 10000
 
-17 runs, 131 assertions, 1 failures, 0 errors, 0 skips
+19 runs, 143 assertions, 1 failures, 0 errors, 0 skips
 ```
 
-Seed and timing lines left out. Five runs of each gave the same result.
+Seed and timing lines left out. Three runs of each gave the same result.
 
 Clean up: `docker compose down --rmi local`.
 
