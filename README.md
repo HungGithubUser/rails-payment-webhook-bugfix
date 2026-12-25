@@ -5,7 +5,7 @@ reproduce it with a failing test, fix it, keep the test.
 
 AI tools helped write the code, the tests and this text; the tests are what to trust, and you can run them yourself.
 
-Rails 8.1, Ruby 4.0, PostgreSQL 18. Needs only Docker. Run it: `docker compose run --rm --build test` (details under "Run it").
+Rails 8.1, Ruby 4.0, PostgreSQL 18. Needs Docker, and git to get the files. Run it: `docker compose run --rm --build test` (details under "Run it").
 
 ## Symptom
 
@@ -100,6 +100,13 @@ The app does not have these. The tests change the schema and put it back.
   or each copy makes its own order.
 
 ## Run it
+
+```
+git clone https://github.com/HungGithubUser/rails-payment-webhook-bugfix.git
+cd rails-payment-webhook-bugfix
+```
+
+Run the tests:
 
 ```
 docker compose run --rm --build test
